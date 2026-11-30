@@ -31,7 +31,7 @@ try {
 
   New-Item -ItemType Directory -Force $out | Out-Null
   # 16 KB pages (Android 15+): max-page-size, as Relay does.
-  & gomobile bind -target=android/arm64,android/arm,android/amd64,android/386 -androidapi 26 `
+  & gomobile bind "-target=android/arm64,android/arm,android/amd64,android/386" -androidapi 26 `
     "-ldflags=-s -w -extldflags=-Wl,-z,max-page-size=16384" -o (Join-Path $out 'relaywg.aar') .
   if ($LASTEXITCODE) { throw 'gomobile bind failed' }
 } finally { Pop-Location }

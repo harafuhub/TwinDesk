@@ -4,6 +4,9 @@
 > `build-aar.ps1` → `android/app/libs/relaywg.aar`) and `shared/phonetun.js` on Windows
 > (`cmd/relaywg-client`, `build-client.ps1` → `bin/windows-<arch>/relaywg-client.exe` + `wintun.dll`).
 > Outputs are not in git. Links below to `docs/` and `scripts/` point into Relay's repository.
+> TwinDesk's own additions are the `tdclient_*.go` files: a WireGuard *client* on an Android
+> `VpnService` TUN descriptor (`StartClient`, `StopClient`, `ClientStats`), used by `PeerTun.kt`
+> when a phone uses another phone's endpoint for all its apps.
 
 # `wg` — the phone side of Full Mode
 
