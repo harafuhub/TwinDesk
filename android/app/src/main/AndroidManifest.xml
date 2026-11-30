@@ -289,6 +289,21 @@
             android:theme="@style/Theme.TwinDesk.Invisible"
             android:excludeFromRecents="true"
             android:taskAffinity="" />
+        <!-- … for all apps (PeerTun.kt): a WireGuard client to the other phone, every IPv4 route -->
+        <service
+            android:name=".PeerTunVpn"
+            android:exported="false"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+        </service>
+        <activity
+            android:name=".PeerTunActivity"
+            android:exported="false"
+            android:theme="@style/Theme.TwinDesk.Invisible"
+            android:excludeFromRecents="true"
+            android:taskAffinity="" />
 
         <!-- This phone's sound on the computer without wireless debugging (Sound.kt) -->
         <service

@@ -16,7 +16,9 @@
 // files and the screen go in HTTPS requests to the host (the guest's PUT or GET, the host's answer),
 // with the session's key (peer.key), never through the session itself.
 // The other phone's internet (caps "net"): this phone's relay for it (PhoneNet.kt, phonenet from it)
-// and its relay used here (PeerNet.kt, phonenet.state from it).
+// and its relay used here (PeerNet.kt, phonenet.state from it). For all apps (caps "tun"): this
+// phone's WireGuard endpoint for it (PhoneTun.kt, phonetun from it) and its endpoint used here
+// (PeerTun.kt, phonetun.state from it); netMode picks which of the two this phone uses.
 package com.twindesk.android
 
 import android.Manifest
@@ -57,6 +59,7 @@ class Peer(val core: Core) : PeerServer.Handler, Link.Events {
     val server = PeerServer(this)
     val link = Link(store, this, HOSTS)
     val net = PeerNet(core, this) // the other phone's internet here (PeerNet.kt)
+    val tun = PeerTun(core, this) // … for all apps (PeerTun.kt)
     private val work = Executors.newFixedThreadPool(2) { r -> Thread(r, "td-peer").apply { isDaemon = true } }
     private val xfer = Executors.newCachedThreadPool { r -> Thread(r, "td-peer-x").apply { isDaemon = true } }
 
@@ -120,9 +123,27 @@ class Peer(val core: Core) : PeerServer.Handler, Link.Events {
     @Volatile var peerOs = ""; private set
     @Volatile private var peerCaps: Set<String>? = null
     fun can(c: String): Boolean = c in (peerCaps ?: defaultCaps(peerOs))
+
+    // The other phone's internet: "proxy" (PeerNet) or "tun" (PeerTun, all apps; when both phones can).
+    val canTun get() = can("tun") && tun.available
+    val netMode: String get() = if (canTun && store.prefsString("peer.netMode", "proxy") == "tun") "tun" else "proxy"
+    val netOn get() = net.on || tun.on
+    fun setNetOn(v: Boolean) {
+        if (!v) { net.set(false); tun.set(false); return }
+        if (netMode == "tun") tun.set(true) else net.set(true)
+    }
+    fun setNetMode(m: String) {
+        if (m == netMode || m !in setOf("proxy", "tun")) return
+        val was = netOn
+        if (was) { net.set(false); tun.set(false) }
+        store.setPrefsString("peer.netMode", m)
+        if (was) setNetOn(true)
+        core.changed()
+    }
     // What this phone offers the other: the same names in our peer.info.
     fun myCaps(): Set<String> = buildSet {
         addAll(listOf("clip", "notifs", "files", "screen", "photos", "sound", "net"))
+        if (RelayWg.available) add("tun") // the WireGuard endpoint and client (relaywg) are in this build
         if (core.hub.perm("messages") != "none") add("messages")
         if (core.hub.perm("files") != "none") add("fs")
     }
@@ -432,7 +453,9 @@ class Peer(val core: Core) : PeerServer.Handler, Link.Events {
         outFiles.clear()
         PeerScreen.stopAll(this)
         net.ended()
+        tun.ended()
         core.phoneNet.peerEnded()
+        core.phoneTun.peerEnded()
         hosting()
         core.changed()
     }
@@ -509,6 +532,8 @@ class Peer(val core: Core) : PeerServer.Handler, Link.Events {
             "peer.forget" -> { val id = peerId; main.post { forget(id) } }
             Proto.T.PHONENET -> core.phoneNet.fromPeer(m) // it uses this phone's internet
             Proto.T.PHONENET_STATE -> net.onState(m) // … or we use its
+            Proto.T.PHONETUN -> core.phoneTun.fromPeer(m) // the same for all apps (a WireGuard tunnel)
+            Proto.T.PHONETUN_STATE -> tun.onState(m)
             "tv.state" -> { tvInput = m.optBoolean("input", true); core.changed() }
             "clip" -> clipIn(m)
             "notif" -> notifIn(m)

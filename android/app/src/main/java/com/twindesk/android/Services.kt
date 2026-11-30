@@ -111,6 +111,7 @@ class ActionReceiver : BroadcastReceiver() {
             SOUND_STOP -> core.sound.stop()
             TETHER_STOP -> core.tether.userStop()
             PEERNET_STOP -> core.peer.net.userStop()
+            PEERTUN_STOP -> core.peer.tun.userStop()
             RING_STOP -> core.dev.stopRing()
             REZUME_DISMISS -> core.rezume.dismiss() // ReZume's notification: Dismiss
             PC_MEDIA -> core.pcMedia.control(arg.ifEmpty { "toggle" }) // the computer's media notification, or Play/Pause on ours
@@ -137,6 +138,7 @@ class ActionReceiver : BroadcastReceiver() {
         const val SOUND_STOP = "com.twindesk.android.SOUND_STOP"
         const val TETHER_STOP = "com.twindesk.android.TETHER_STOP" // Internet over USB: Stop, Not now
         const val PEERNET_STOP = "com.twindesk.android.PEERNET_STOP" // the other phone's internet: Stop
+        const val PEERTUN_STOP = "com.twindesk.android.PEERTUN_STOP" // … for all apps: Stop
         const val RING_STOP = "com.twindesk.android.RING_STOP"
         const val REZUME_DISMISS = "com.twindesk.android.REZUME_DISMISS"
         const val PC_MEDIA = "com.twindesk.android.PC_MEDIA"

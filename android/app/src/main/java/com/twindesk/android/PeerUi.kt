@@ -45,6 +45,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -187,20 +189,33 @@ fun PeerPage(core: Core, v: Int, tab: String) {
                 if (peer.can("clip")) { SwitchRow(tr("Clipboard"), tr("Copy on one phone, paste on the other"), peer.clipOn, first = true) { peer.setClipOn(it) }; first = false }
                 if (peer.can("notifs")) { SwitchRow(tr("Notifications"), tr("Show each phone’s notifications on the other"), peer.notifsOn, first = first) { peer.setNotifsOn(it) }; first = false }
                 if (peer.can("sound")) { SwitchRow(tr("Sound"), tr("Play audio from one device on the other."), peer.shareSound, first = first) { peer.setShareSound(it) }; first = false }
-                // The other phone's internet here (PeerNet.kt), and ours there (PhoneNet.kt).
-                if (peer.can("net")) {
+                // The other phone's internet here (PeerNet.kt, or PeerTun.kt for all apps), and ours there (PhoneNet.kt, PhoneTun.kt).
+                if (peer.can("net") || peer.canTun) {
+                    val tunMode = peer.netMode == "tun"
                     val n = peer.net
-                    val t = n.theirs
-                    val hint = when (n.state) {
-                        "on" -> if (t.vpn) tr("On · through {name} and its VPN", "name" to name) else tr("On · through {name}", "name" to name)
-                        "ask" -> tr("Allow Android’s VPN request (it only sets the proxy)")
+                    val tn = peer.tun
+                    val st = if (tunMode) tn.state else n.state
+                    val vpn = if (tunMode) tn.theirs.vpn else n.theirs.vpn
+                    val hint = when (st) {
+                        "on" -> if (tunMode) {
+                            val traffic = tr("↓ {down} · ↑ {up}", "down" to FileClip.size(tn.rx), "up" to FileClip.size(tn.tx))
+                            (if (vpn) tr("All apps · through {name} and its VPN", "name" to name) else tr("All apps · through {name}", "name" to name)) + " · " + traffic
+                        } else if (vpn) tr("On · through {name} and its VPN", "name" to name) else tr("On · through {name}", "name" to name)
+                        "ask" -> if (tunMode) tr("Allow Android’s VPN request (all apps go through {name})", "name" to name) else tr("Allow Android’s VPN request (it only sets the proxy)")
                         "starting" -> tr("Starting…")
-                        "error" -> tr("Didn’t work: {why}", "why" to n.why.ifEmpty { tr("unknown") })
-                        else -> tr("Browsers and apps that use Android’s proxy go through {name}", "name" to name)
+                        "error" -> tr("Didn’t work: {why}", "why" to (if (tunMode) tn.why else n.why).ifEmpty { tr("unknown") })
+                        else -> if (tunMode) tr("Every app’s connections go through {name} (IPv6 is blocked)", "name" to name)
+                            else tr("Browsers and apps that use Android’s proxy go through {name}", "name" to name)
                     }
-                    SwitchRow(tr("Use {name}’s internet", "name" to name), hint, n.on, first = first) { n.set(it) }
+                    SwitchRow(tr("Use {name}’s internet", "name" to name), hint, peer.netOn, first = first) { peer.setNetOn(it) }
+                    if (peer.canTun) {
+                        MacRow(tr("How"))
+                        PickRow(tr("Browsers and most apps (proxy)"), !tunMode) { peer.setNetMode("proxy") }
+                        PickRow(tr("All apps (full tunnel)"), tunMode) { peer.setNetMode("tun") }
+                    }
                 }
                 if (core.phoneNet.forPeer && core.phoneNet.state == "on") Note(tr("{name} is using this phone’s internet.", "name" to name))
+                if (core.phoneTun.peerOn) Note(tr("{name} is using this phone’s internet (all apps).", "name" to name))
             }
         }
         "Screen" -> {
@@ -642,3 +657,8 @@ private fun TvPad(peer: Peer) {
         key("◀", "left", Modifier.weight(1f)); key("▲", "up", Modifier.weight(1f)); key(tr("OK"), "ok", Modifier.weight(1f)); key("▼", "down", Modifier.weight(1f)); key("▶", "right", Modifier.weight(1f))
     }
 }
+
+// One of the choices under a "How" row: the label, a radio button on the right.
+@Composable
+private fun PickRow(label: String, selected: Boolean, onPick: () -> Unit) =
+    MacRow(label, onClick = onPick) { RadioButton(selected, onClick = onPick, colors = RadioButtonDefaults.colors(selectedColor = pal.accent, unselectedColor = pal.muted)) }

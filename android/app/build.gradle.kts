@@ -68,8 +68,9 @@ android {
     }
     packaging {
         jniLibs {
-            // com.wireguard.android:tunnel is here for its key pair only (PhoneTun.kt, pure Java); its own
-            // wireguard-go (a client VpnService backend) never runs, so its libraries stay out (as in Relay).
+            // com.wireguard.android:tunnel is here for its key pair only (PhoneTun.kt, PeerTun.kt, pure Java); its
+            // own wireguard-go (GoBackend) never runs: the client for the other phone's tunnel is in relaywg too
+            // (native/relaywg/tdclient_linux.go), so the app carries one Go runtime and its libraries stay out.
             excludes += listOf("**/libwg-go.so", "**/libwg-quick.so", "**/libwg.so")
         }
     }

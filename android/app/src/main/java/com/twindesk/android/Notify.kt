@@ -43,6 +43,7 @@ object Notify {
     const val ID_PEER = 18 // Connect with Android (Peer.kt): a phone asks to connect, to pair, to see the screen
     const val ID_TETHER = 19 // Internet over USB (Tether.kt): Allow, then while it runs, Stop
     const val ID_PEERNET = 20 // the other phone's internet (PeerNet.kt): while it's used, Stop
+    const val ID_PEERTUN = 21 // … for all apps (PeerTun.kt): while it's used, Stop
     const val ID_SOUND = 12 // the sound capture: asking for Start, then its service's own
     private const val ID_FILES_BASE = 1000
     private const val ID_COMPUTER_BASE = 100000
