@@ -114,6 +114,9 @@ type runConfig struct {
 
 func main() {
 	name := flag.String("name", "Relay", "adapter name")
+	// TwinDesk addition: the same adapter GUID every time, so Windows keeps one network profile
+	// for it instead of naming a new one ("TwinDesk 2", "TwinDesk 3", …) at each start.
+	guid := flag.String("guid", "", "optional fixed adapter GUID ({xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx}); random when empty")
 	address := flag.String("address", "10.13.37.2/32", "this end of the tunnel (IPv4)")
 	address6 := flag.String("address6", "", "optional dual-stack IPv6 address on the tunnel (e.g. fd13:37::2/128)")
 	dns := flag.String("dns", "", "DNS server to set on the adapter; empty leaves it alone")
@@ -145,6 +148,15 @@ func main() {
 	excludeCIDRs := flag.String("exclude-cidrs", "",
 		"exclusion: comma-separated CIDR prefixes allowed to bypass the tunnel (non-DNS only)")
 	flag.Parse()
+
+	if g := strings.TrimSpace(*guid); g != "" {
+		parsed, err := windows.GUIDFromString(g)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "relaywg-client: -guid %q: %v\n", g, err)
+			os.Exit(1)
+		}
+		tun.WintunStaticRequestedGUID = &parsed
+	}
 
 	if *clearKillSwitch {
 		if err := clearPersistentKillSwitch(); err != nil {

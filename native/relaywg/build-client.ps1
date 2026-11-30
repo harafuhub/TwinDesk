@@ -37,3 +37,4 @@ try {
     Get-ChildItem $dir | Format-Table Name, Length
   }
 } finally { Pop-Location }
+& (Join-Path $here 'build-tunhost.ps1')
