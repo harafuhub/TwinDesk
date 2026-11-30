@@ -948,6 +948,7 @@ function setupHub(pl) {
   pl.on(`t:${P.T.SHARE_SET}`, (m, ctx) => ctx && P.isPhoneOs(ctx.os) && !phoneHub && loadHub().share && phoneHub.share.act('serve', { on: !!m.serve }));
   pl.on('t:tether.state', (m, ctx) => ctx && ctx.os === P.OS.ANDROID && m.can === true && !phoneHub && loadHub().tether && phoneHub.tether._state(m)); // a phone that can take Internet over USB (shared/tether.js)
   pl.on('t:phonenet.state', (m, ctx) => ctx && ctx.os === P.OS.ANDROID && m.can === true && !phoneHub && loadHub().phoneNet && phoneHub.phoneNet._state(m)); // a phone that can share its internet (shared/phonenet.js)
+  pl.on('t:phonetun.state', (m, ctx) => ctx && ctx.os === P.OS.ANDROID && m.can === true && !phoneHub && loadHub().phoneTun && phoneHub.phoneTun._state(m)); // … and can tunnel it for every app (shared/phonetun.js)
 }
 
 // Share this folder from the file manager's menu (shared/foldermenu.js): `--td share <folder>`.
@@ -982,6 +983,7 @@ function loadHub() {
       .then((r) => (r.canceled ? [] : r.filePaths)),
     tether: { adb: phone && phone.bridge.adb, cableSerial: (id) => wired && wired.cableSerial(id) }, // Internet over USB (shared/tether.js)
     phoneNet: { sysProxy: require('../../shared/phonenet.js').systemProxy({ winHelper: (m) => helper ? helper.request(m.cmd, m, 8000) : Promise.reject(new Error('no helper')) }), stateFile: path.join(app.getPath('userData'), 'phonenet-proxy.json') }, // the phone's internet here (shared/phonenet.js, #361)
+    phoneTun: process.platform === 'win32' ? { exe: path.join(__dirname, '..', '..', 'native', 'relaywg', 'bin', `windows-${process.arch}`, 'relaywg-client.exe') } : null, // … for every app: Relay's WireGuard client, as administrator (shared/phonetun.js)
     share: { // shared folders with the phone (shared/foldershare.js)
       mounter: require('../phonedrive').mounter, adb: phone && phone.bridge.adb, serialOf: (id) => wired && wired.serialOf(id),
       chooseFolder: () => require('electron').dialog.showOpenDialog(mainWin && !mainWin.isDestroyed() ? mainWin : undefined, { properties: ['openDirectory', 'createDirectory'] }).then((r) => (r.canceled ? '' : r.filePaths[0])),
@@ -1904,6 +1906,7 @@ app.on('before-quit', () => {
   if (phoneHub && phoneHub.audio) phoneHub.audio.stop(); // the phone's calls go back to it
   if (phoneHub && phoneHub.share) phoneHub.share.stop();
   if (phoneHub && phoneHub.phoneNet) phoneHub.phoneNet.close(); // this computer's proxy as it was (shared/phonenet.js)
+  if (phoneHub && phoneHub.phoneTun) phoneHub.phoneTun.close(); // the tunnel down: adapter, routes and filters go with relaywg-client (shared/phonetun.js)
   if (callwin) callwin.close();
   if (kvm) kvm.shutdown(); // gives back any captured input and stops the helper
 });

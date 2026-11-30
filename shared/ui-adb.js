@@ -141,6 +141,8 @@ UI.tetherCard = () => {
 
 // The phone's internet on this computer (#361, shared/phonenet.js): its mobile data, Wi-Fi or VPN,
 // on the same Wi-Fi or its hotspot. Shown only for a phone that can. Next to Internet over USB.
+// On Windows a choice of how (s.hub.phoneTun): Browsers and most apps (the proxy) or All apps (a
+// full tunnel, shared/phonetun.js, asks for administrator).
 // UI.phoneNetCard() → {el, update(state)}.
 UI.phoneNetCard = () => {
   const { api } = UI;
@@ -149,21 +151,44 @@ UI.phoneNetCard = () => {
   const pill = UI.el('span', { class: 'pill muted' });
   const sw = UI.switch((v) => api.hub({ do: 'phonenet', a: 'set', on: v }), { label: t('Use the phone’s internet') });
   const row = UI.row(t('Use the phone’s internet'), '', [pill, sw], { literal: true });
-  const card = UI.card(t('Phone’s internet'), [row]);
+  const MODES = [{ value: 'proxy', label: t('Browsers and most apps (proxy)') }, { value: 'tunnel', label: t('All apps (full tunnel, asks for administrator)') }];
+  const mode = UI.select ? UI.select(MODES, (v) => api.hub({ do: 'phonenet', a: 'mode', mode: v })) : null;
+  const modeRow = mode ? UI.row(t('How'), '', [mode.el], { literal: true }) : null;
+  const card = UI.card(t('Phone’s internet'), modeRow ? [row, modeRow] : [row]);
   const mb = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.round(n / 1e6)} MB`);
 
   function update(s) {
     const v = s.hub && s.hub.phoneNet;
+    const tv = s.hub && s.hub.phoneTun; // null: no full tunnel on this computer (not Windows)
     const c = s.phone && s.phone.connected;
     card.hidden = !c || !v || !v.can;
     if (card.hidden) return;
-    sw.set(!!v.on);
-    const [cls, label] = STATES[v.state] || STATES.off;
+    const want = v.want !== undefined ? !!v.want : !!v.on;
+    const tunnel = !!tv && v.mode === 'tunnel';
+    sw.set(want);
+    if (modeRow) {
+      modeRow.hidden = !tv;
+      if (tv) {
+        mode.set(tunnel ? 'tunnel' : 'proxy');
+        modeRow.setHint(tunnel || !want ? (!tv.phoneCan ? t('All apps needs a newer TwinDesk on the phone.') : !tv.available ? t('This TwinDesk has no tunnel client (relaywg-client.exe).')
+          : t('All apps: every app here, TCP and UDP, also those that ignore the proxy, goes through the phone in a WireGuard tunnel. Windows asks for administrator each time it starts.')) : '');
+      }
+    }
+    const x = tunnel ? tv : v;
+    const [cls, label] = STATES[x.state] || STATES.off;
     pill.className = 'pill ' + cls;
     pill.textContent = label;
-    pill.hidden = !v.on;
-    const vpn = v.vpn ? ' ' + t('The phone’s VPN is on: this computer reaches what it reaches.') : '';
-    row.setHint(!v.on ? t('Web browsers and most apps here go through the phone’s mobile data, Wi-Fi or VPN, on the same Wi-Fi or its hotspot. Your proxy setting comes back when it stops.')
+    pill.hidden = !want;
+    const vpn = x.vpn ? ' ' + t('The phone’s VPN is on: this computer reaches what it reaches.') : '';
+    if (tunnel) {
+      row.setHint(!want ? t('Every app here goes through the phone’s mobile data, Wi-Fi or VPN, on the same Wi-Fi or its hotspot.')
+        : x.state === 'on' ? t('{down} down, {up} up through the phone', { down: mb(x.down), up: mb(x.up) }) + vpn
+          + (x.lost ? ' ' + t('The phone stopped answering.') : '') + (x.unprotected ? ' ' + t('Leak protection isn’t on: some traffic may still leave by this computer’s network.') : '')
+          : x.state === 'error' ? t(x.why || 'It stopped.') + ' ' + t('Switch it off and on to try again.')
+            : t('Starting the tunnel: allow TwinDesk’s tunnel client as administrator if Windows asks…'));
+      return;
+    }
+    row.setHint(!want ? t('Web browsers and most apps here go through the phone’s mobile data, Wi-Fi or VPN, on the same Wi-Fi or its hotspot. Your proxy setting comes back when it stops.')
       : v.state === 'on' ? (v.manual ? t('Set this computer’s proxy to 127.0.0.1 port {port} (HTTP or SOCKS5) to use it.', { port: v.port }) + ' ' : '')
         + t('{down} down, {up} up through the phone', { down: mb(v.down), up: mb(v.up) }) + vpn
         : v.state === 'error' ? t(v.why || 'It stopped.')

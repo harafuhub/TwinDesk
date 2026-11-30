@@ -152,6 +152,15 @@ async function main() {
   const pad = path.join(ROOT, 'windows-helper', 'bin', 'twindesk-pad.exe');
   if (fs.existsSync(pad)) copy(pad, path.join(STAGE, 'windows-helper', 'bin', 'twindesk-pad.exe'));
   else console.log('note: no windows-helper/bin/twindesk-pad.exe — no Real gamepad there (build the helper with Visual Studio’s C++ tools)');
+  // Phone's internet › All apps (shared/phonetun.js): Relay's WireGuard client and WinTun beside it
+  // (native/relaywg/build-client.ps1), for each architecture packed. Not in the Store's MSIX.
+  for (const a of STORE ? [] : ARCHS) {
+    for (const f of ['relaywg-client.exe', 'wintun.dll']) {
+      const from = path.join(ROOT, 'native', 'relaywg', 'bin', `windows-${a}`, f);
+      if (fs.existsSync(from)) copy(from, path.join(STAGE, 'native', 'relaywg', 'bin', `windows-${a}`, f));
+      else console.log(`note: no native/relaywg/bin/windows-${a}/${f} — no All apps tunnel there (native/relaywg/build-client.ps1)`);
+    }
+  }
   // A phone: its screen, apps and input go through adb and scrcpy-server (phone-bridge.js).
   if (!fs.existsSync(path.join(WIN, 'vendor', 'scrcpy-server'))) {
     copy(path.join(ROOT, 'mac', 'vendor', 'scrcpy-server'), path.join(STAGE, 'windows', 'vendor', 'scrcpy-server'));
@@ -293,7 +302,8 @@ async function pack(arch) {
 // TwinDesk Portable: electron-builder's portable .exe, which unpacks the app each run (as the user:
 // Run as administrator gives it its full level, windows/portable.js).
 async function packPortable(arch) {
-  const name = 'TwinDesk-Portable-' + pkg.version + (arch === 'x64' ? '' : '-' + arch) + '.exe';
+  // TWINDESK_PORTABLE_SUFFIX: a name of its own for this build (e.g. -tunnel, beside one that's running).
+  const name = 'TwinDesk-Portable-' + pkg.version + (arch === 'x64' ? '' : '-' + arch) + (process.env.TWINDESK_PORTABLE_SUFFIX || '').replace(/[^A-Za-z0-9.-]/g, '') + '.exe';
   console.log('Packaging TwinDesk Portable for ' + arch + '…');
   await builder.build({
     targets: builder.Platform.WINDOWS.createTarget('portable', builder.Arch[arch]),

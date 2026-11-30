@@ -135,8 +135,9 @@ class PhoneNet extends EventEmitter {
     this._recover();
   }
 
+  // On, and not in All apps mode (phonetun.js has it then).
   get enabled() {
-    return this.hub.settings.phoneNet === true;
+    return this.hub.settings.phoneNet === true && this.hub.settings.phoneNetMode !== 'tunnel';
   }
 
   // A crash or a power cut left the proxy pointing here: put back what was there.
@@ -448,7 +449,7 @@ class PhoneNet extends EventEmitter {
   get view() {
     const ph = this.phone;
     return {
-      can: this.can, on: this.enabled,
+      can: this.can, on: this.enabled, want: this.hub.settings.phoneNet === true, mode: this.hub.settings.phoneNetMode === 'tunnel' ? 'tunnel' : 'proxy',
       // 'off' | 'starting' | 'on' | 'error'
       state: !this.enabled || !this.can ? 'off' : this.error || ph.state === 'error' ? 'error' : this.server && ph.state === 'on' ? 'on' : 'starting',
       why: ph.state === 'error' ? ph.why : this.error,
