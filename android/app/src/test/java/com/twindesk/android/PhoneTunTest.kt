@@ -39,4 +39,27 @@ class PhoneTunTest {
         assertEquals("1.1.1.1", PhoneTunConfig.pickDns(listOf(emptyList(), listOf("fe80::1"))))
         assertEquals("1.1.1.1", PhoneTunConfig.pickDns(emptyList()))
     }
+
+    @Test
+    fun bothPeersInOneEndpoint() {
+        val ipc = PhoneTunConfig.serverIpc("aa".repeat(32), 51820, listOf(hex to PhoneTunConfig.address(PhoneTunConfig.PC), "cc".repeat(32) to PhoneTunConfig.address(PhoneTunConfig.PEER)))
+        assertEquals(listOf("private_key=${"aa".repeat(32)}", "listen_port=51820", "public_key=$hex", "allowed_ip=10.13.37.2/32",
+            "public_key=${"cc".repeat(32)}", "allowed_ip=10.13.37.3/32"), ipc.trim().lines())
+    }
+
+    @Test
+    fun opsRemoveThenAdd() {
+        val pc = "pc"; val peer = "peer"
+        assertEquals(emptyList<PhoneTunConfig.Op>(), PhoneTunConfig.ops(mapOf(pc to "a"), mapOf(pc to "a")))
+        assertEquals(listOf(PhoneTunConfig.Op(peer, "b", true)), PhoneTunConfig.ops(mapOf(pc to "a"), mapOf(pc to "a", peer to "b")))
+        assertEquals(listOf(PhoneTunConfig.Op(pc, "a", false)), PhoneTunConfig.ops(mapOf(pc to "a", peer to "b"), mapOf(peer to "b")))
+        assertEquals(listOf(PhoneTunConfig.Op(peer, "b", false), PhoneTunConfig.Op(peer, "c", true)), PhoneTunConfig.ops(mapOf(peer to "b"), mapOf(peer to "c")))
+    }
+
+    @Test
+    fun clientStats() {
+        assertEquals(listOf(10L, 20L, 1700000000L), PhoneTunConfig.parseStats("10 20 1700000000").toList())
+        assertEquals(listOf(0L, 0L, 0L), PhoneTunConfig.parseStats(null).toList())
+        assertEquals(listOf(0L, 0L, 0L), PhoneTunConfig.parseStats("x").toList())
+    }
 }
