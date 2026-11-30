@@ -36,3 +36,7 @@ mac-helper/lib/
 linux-helper/lib/
 windows/fullkvm/bin/
 linux/fullkvm/bin/
+# The tunnel's builds (native/relaywg/build-aar.ps1, build-client.ps1): the AAR, the Windows client and WinTun
+android/app/libs/relaywg*.aar
+android/app/libs/relaywg*.jar
+native/relaywg/bin/

@@ -139,3 +139,28 @@ npm dependencies (installed by npm, not included in this repository)
 --------------------------------------------------------------------
 ws (MIT), Electron (MIT), electron-builder (MIT), @electron/packager (BSD-2-Clause) and their
 dependencies (MIT, ISC, BSD, BlueOak-1.0.0 and Apache-2.0 licenses, all compatible with GPL-3.0).
+
+Relay — Full Mode's WireGuard forwarder
+---------------------------------------
+Source:  https://github.com/Mahdi-mortazavi/relay (commit e43126fc1ecbaecc30a2151a5de03cb7bd4a061a, wg/)
+Used in: native/relaywg/ (unchanged; see its README): the phone's userspace WireGuard endpoint
+         (android/app/libs/relaywg.aar, PhoneTun.kt) and the Windows client relaywg-client.exe
+         (shared/phonetun.js) behind Phone's internet › All apps. The message flow, keys over the
+         TwinDesk session and the UI are TwinDesk's; addresses, MTU and the client's protocol are Relay's.
+License: GPL-3.0 — Copyright (C) Mahdi Mortazavi and Relay contributors
+
+wireguard-go, wireguard-windows (winipcfg), WinTun, wireguard-android (tunnel)
+-----------------------------------------------------------------------------
+Source:  https://git.zx2c4.com/wireguard-go, https://git.zx2c4.com/wireguard-windows,
+         https://www.wintun.net (wintun-0.14.1.zip, SHA-256 07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51),
+         https://git.zx2c4.com/wireguard-android (Maven com.wireguard.android:tunnel, its key pair only)
+Used in: compiled into relaywg.aar and relaywg-client.exe; wintun.dll ships beside the client unchanged
+License: wireguard-go and wireguard-windows MIT — Copyright (C) 2017-2023 WireGuard LLC; wireguard-android
+         Apache-2.0; wintun.dll under the WinTun Prebuilt Binaries License (redistributable unmodified) —
+         Copyright (C) WireGuard LLC. WireGuard is a registered trademark of Jason A. Donenfeld.
+
+gVisor (netstack)
+-----------------
+Source:  https://github.com/google/gvisor (Go module gvisor.dev/gvisor)
+Used in: compiled into relaywg.aar (the endpoint's network stack)
+License: Apache-2.0 — Copyright The gVisor Authors
