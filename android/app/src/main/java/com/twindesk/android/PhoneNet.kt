@@ -12,6 +12,8 @@
 //     TDN1 <nonce> <host> <port> <HMAC(token, "c<nonce> <host> <port>")>. The name is looked up
 //     here (the VPN's own names work), the connection made, OK said, then bytes both ways.
 //   - The session ends or phonenet {on: false}: the relay closes and every connection with it.
+//   - The same for a phone on Connect with Android (Peer.kt passes its phonenet on: fromPeer;
+//     PeerNet.kt there is the other half): the state goes back on that session instead.
 package com.twindesk.android
 
 import android.net.ConnectivityManager
@@ -38,23 +40,47 @@ class PhoneNet(core: Core) : Feature(core) {
     private var lastSent = ""
     private val nonces = LinkedHashSet<String>()
     private val open: MutableSet<Socket> = Collections.synchronizedSet(HashSet())
+    // Asked by the phone on Connect with Android, not the computer (one session at a time).
+    @Volatile var forPeer = false; private set
 
     override fun onWelcome(host: Host) {
+        forPeer = false
         stop()
         lastSent = ""
         tell()
     }
 
     override fun onClosed() {
+        if (forPeer) return // the computer's session ended as the phone's started: not ours to stop
         stop()
         lastSent = ""
     }
 
     override fun onMessage(t: String, m: JSONObject): Boolean {
         if (t != Proto.T.PHONENET) return false
-        val tok = m.str("token", 128)
-        if (m.optBoolean("on") && tok.matches(Regex("[0-9a-f]{32,128}"))) start(tok) else { stop(); tell() }
+        if (forPeer) { forPeer = false; stop(); lastSent = "" }
+        ask(m)
         return true
+    }
+
+    // From Peer.kt: the other phone's phonenet {on, token}, on its session.
+    fun fromPeer(m: JSONObject) {
+        if (!forPeer) { stop(); forPeer = true; lastSent = "" }
+        ask(m)
+    }
+
+    // From Peer.kt: that session ended.
+    fun peerEnded() {
+        if (!forPeer) return
+        stop()
+        forPeer = false
+        lastSent = ""
+        core.changed()
+    }
+
+    private fun ask(m: JSONObject) {
+        val tok = m.str("token", 128)
+        if (m.optBoolean("on") && tok.matches(Regex("[0-9a-f]{32,128}"))) start(tok) else { stop(); tell(); core.changed() }
     }
 
     private fun start(tok: String) {
@@ -92,13 +118,14 @@ class PhoneNet(core: Core) : Feature(core) {
     }
 
     fun tell() {
-        if (!core.link.connected) return
+        val peer = forPeer
+        if (if (peer) !core.peer.connected else !core.link.connected) return
         val port = server?.localPort ?: 0
         val m = msg(Proto.T.PHONENET_STATE, "can" to true, "state" to state, "why" to why, "port" to port, "addrs" to JSONArray(addrs()), "vpn" to vpnUp())
         val key = m.toString()
         if (key == lastSent) return
         lastSent = key
-        core.send(m)
+        if (peer) core.peer.send(m) else core.send(m)
     }
 
     // This phone's IPv4 addresses on its Wi-Fi, hotspot and USB tethering (not the VPN's or mobile data's).
@@ -130,12 +157,6 @@ class PhoneNet(core: Core) : Feature(core) {
             sb.append(b.toChar())
         }
         return null
-    }
-
-    private fun hmac(key: String, s: String): String {
-        val mac = Mac.getInstance("HmacSHA256")
-        mac.init(SecretKeySpec(key.toByteArray(), "HmacSHA256"))
-        return mac.doFinal(s.toByteArray()).joinToString("") { "%02x".format(it) }
     }
 
     private fun serve(c: Socket) {
@@ -190,5 +211,14 @@ class PhoneNet(core: Core) : Feature(core) {
                 o.flush()
             }
         } catch (_: Exception) {}
+    }
+
+    companion object {
+        // TDN1's proof: HMAC-SHA256(token, "c<nonce> <host> <port>") in hex (PeerNet.kt makes it too).
+        fun hmac(key: String, s: String): String {
+            val mac = Mac.getInstance("HmacSHA256")
+            mac.init(SecretKeySpec(key.toByteArray(), "HmacSHA256"))
+            return mac.doFinal(s.toByteArray()).joinToString("") { "%02x".format(it) }
+        }
     }
 }

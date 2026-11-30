@@ -73,7 +73,7 @@
     </queries>
 
     <application
-        android:label="TwinDesk"
+        android:label="${appLabel}"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:theme="@style/Theme.TwinDesk"
@@ -269,6 +269,22 @@
         </service>
         <activity
             android:name=".TetherActivity"
+            android:exported="false"
+            android:theme="@style/Theme.TwinDesk.Invisible"
+            android:excludeFromRecents="true"
+            android:taskAffinity="" />
+
+        <!-- The other phone's internet (PeerNet.kt): a VPN that routes nothing, only its HTTP proxy -->
+        <service
+            android:name=".PeerNetVpn"
+            android:exported="false"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+        </service>
+        <activity
+            android:name=".PeerNetActivity"
             android:exported="false"
             android:theme="@style/Theme.TwinDesk.Invisible"
             android:excludeFromRecents="true"

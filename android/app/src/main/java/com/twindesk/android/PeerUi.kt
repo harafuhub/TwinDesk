@@ -186,7 +186,21 @@ fun PeerPage(core: Core, v: Int, tab: String) {
                 var first = true
                 if (peer.can("clip")) { SwitchRow(tr("Clipboard"), tr("Copy on one phone, paste on the other"), peer.clipOn, first = true) { peer.setClipOn(it) }; first = false }
                 if (peer.can("notifs")) { SwitchRow(tr("Notifications"), tr("Show each phone’s notifications on the other"), peer.notifsOn, first = first) { peer.setNotifsOn(it) }; first = false }
-                if (peer.can("sound")) SwitchRow(tr("Sound"), tr("Play audio from one device on the other."), peer.shareSound, first = first) { peer.setShareSound(it) }
+                if (peer.can("sound")) { SwitchRow(tr("Sound"), tr("Play audio from one device on the other."), peer.shareSound, first = first) { peer.setShareSound(it) }; first = false }
+                // The other phone's internet here (PeerNet.kt), and ours there (PhoneNet.kt).
+                if (peer.can("net")) {
+                    val n = peer.net
+                    val t = n.theirs
+                    val hint = when (n.state) {
+                        "on" -> if (t.vpn) tr("On · through {name} and its VPN", "name" to name) else tr("On · through {name}", "name" to name)
+                        "ask" -> tr("Allow Android’s VPN request (it only sets the proxy)")
+                        "starting" -> tr("Starting…")
+                        "error" -> tr("Didn’t work: {why}", "why" to n.why.ifEmpty { tr("unknown") })
+                        else -> tr("Browsers and apps that use Android’s proxy go through {name}", "name" to name)
+                    }
+                    SwitchRow(tr("Use {name}’s internet", "name" to name), hint, n.on, first = first) { n.set(it) }
+                }
+                if (core.phoneNet.forPeer && core.phoneNet.state == "on") Note(tr("{name} is using this phone’s internet.", "name" to name))
             }
         }
         "Screen" -> {

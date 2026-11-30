@@ -12,6 +12,7 @@ android {
         targetSdk = 36
         versionCode = 30300
         versionName = "3.3.0"
+        manifestPlaceholders["appLabel"] = "TwinDesk"
     }
     // Two builds of the same app (same id and signature, so one installs over the other):
     //   standard — what people download: no notification access, SMS or Accessibility service, which
@@ -51,6 +52,11 @@ android {
         getByName("fdroid").kotlin.srcDir("src/noshizuku/java")
     }
     buildTypes {
+        // A debug build installs beside the downloaded app: its own id (shortcuts in src/debug) and name.
+        debug {
+            applicationIdSuffix = ".dev"
+            manifestPlaceholders["appLabel"] = "TwinDesk Dev"
+        }
         release {
             isMinifyEnabled = false
             // Sideloaded from GitHub releases: signed with this machine's debug key until a release key exists.

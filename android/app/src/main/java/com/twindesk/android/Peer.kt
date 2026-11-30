@@ -15,6 +15,8 @@
 // requests (q → r: the other phone's messages, photos, files, its screen) and screen.*. The bytes of
 // files and the screen go in HTTPS requests to the host (the guest's PUT or GET, the host's answer),
 // with the session's key (peer.key), never through the session itself.
+// The other phone's internet (caps "net"): this phone's relay for it (PhoneNet.kt, phonenet from it)
+// and its relay used here (PeerNet.kt, phonenet.state from it).
 package com.twindesk.android
 
 import android.Manifest
@@ -54,6 +56,7 @@ class Peer(val core: Core) : PeerServer.Handler, Link.Events {
     private val main = Handler(Looper.getMainLooper())
     val server = PeerServer(this)
     val link = Link(store, this, HOSTS)
+    val net = PeerNet(core, this) // the other phone's internet here (PeerNet.kt)
     private val work = Executors.newFixedThreadPool(2) { r -> Thread(r, "td-peer").apply { isDaemon = true } }
     private val xfer = Executors.newCachedThreadPool { r -> Thread(r, "td-peer-x").apply { isDaemon = true } }
 
@@ -119,7 +122,7 @@ class Peer(val core: Core) : PeerServer.Handler, Link.Events {
     fun can(c: String): Boolean = c in (peerCaps ?: defaultCaps(peerOs))
     // What this phone offers the other: the same names in our peer.info.
     fun myCaps(): Set<String> = buildSet {
-        addAll(listOf("clip", "notifs", "files", "screen", "photos", "sound"))
+        addAll(listOf("clip", "notifs", "files", "screen", "photos", "sound", "net"))
         if (core.hub.perm("messages") != "none") add("messages")
         if (core.hub.perm("files") != "none") add("fs")
     }
@@ -428,6 +431,8 @@ class Peer(val core: Core) : PeerServer.Handler, Link.Events {
         for (id in inFiles.keys.toList()) inFailed(id)
         outFiles.clear()
         PeerScreen.stopAll(this)
+        net.ended()
+        core.phoneNet.peerEnded()
         hosting()
         core.changed()
     }
@@ -502,6 +507,8 @@ class Peer(val core: Core) : PeerServer.Handler, Link.Events {
                 }
             }
             "peer.forget" -> { val id = peerId; main.post { forget(id) } }
+            Proto.T.PHONENET -> core.phoneNet.fromPeer(m) // it uses this phone's internet
+            Proto.T.PHONENET_STATE -> net.onState(m) // … or we use its
             "tv.state" -> { tvInput = m.optBoolean("input", true); core.changed() }
             "clip" -> clipIn(m)
             "notif" -> notifIn(m)
