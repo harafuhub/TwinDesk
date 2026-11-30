@@ -1,10 +1,10 @@
 > **In TwinDesk:** vendored from [Relay](https://github.com/Mahdi-mortazavi/relay) by Mahdi Mortazavi
-> (GPL-3.0), its `wg/` directory at commit `e43126fc1ecbaecc30a2151a5de03cb7bd4a061a`, unchanged (module
+> (GPL-3.0), its `wg/` directory at commit `e43126fc1ecbaecc30a2151a5de03cb7bd4a061a` (module
 > path kept). It is the engine of *Phone's internet › All apps*: `PhoneTun.kt` on the phone (the AAR,
 > `build-aar.ps1` → `android/app/libs/relaywg.aar`) and `shared/phonetun.js` on Windows
 > (`cmd/relaywg-client`, `build-client.ps1` → `bin/windows-<arch>/relaywg-client.exe` + `wintun.dll`).
 > Outputs are not in git. Links below to `docs/` and `scripts/` point into Relay's repository.
-> TwinDesk's own additions are the `tdclient_*.go` files: a WireGuard *client* on an Android
+> TwinDesk's own changes: a `-guid` flag on `cmd/relaywg-client` (one adapter, one Windows network), `tunhost/` (the pipe host), and the `tdclient_*.go` files: a WireGuard *client* on an Android
 > `VpnService` TUN descriptor (`StartClient`, `StopClient`, `ClientStats`), used by `PeerTun.kt`
 > when a phone uses another phone's endpoint for all its apps.
 
