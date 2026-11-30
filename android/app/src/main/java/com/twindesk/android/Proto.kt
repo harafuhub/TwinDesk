@@ -177,8 +177,8 @@ object Proto {
         const val TETHER_STATE = "tether.state" // phone->computer {can, state, why}
         const val PHONENET = "phonenet" // computer->phone {on, token}: this phone's internet for the computer (PhoneNet.kt, #361)
         const val PHONENET_STATE = "phonenet.state" // phone->computer {can, state, why, port, addrs, vpn}
-        const val PHONETUN = "phonetun" // computer->phone {on, key}: this phone's internet for every app there, a WireGuard tunnel (PhoneTun.kt)
-        const val PHONETUN_STATE = "phonetun.state" // phone->computer {can, state, why, port, key, addrs, vpn, address, dns, mtu}
+        const val PHONETUN = "phonetun" // computer->phone {on, key} | {ask: true} (say your state again): this phone's internet for every app there, a WireGuard tunnel (PhoneTun.kt)
+        const val PHONETUN_STATE = "phonetun.state" // phone->computer {can, state, why, port, key, for (the key it answers), addrs, vpn, address, dns, mtu}
         const val TETHER_SET = "tether.set" // phone->computer {on: false}: Stop here, or the VPN permission refused
     }
 

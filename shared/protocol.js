@@ -403,8 +403,8 @@
       PHONENET: 'phonenet', // computer->phone {on: true, token} | {on: false}
       PHONENET_STATE: 'phonenet.state', // phone->computer {can, state: 'off'|'on'|'error', why, port, addrs: [IPv4], vpn}
       // … for every app, a WireGuard full tunnel (shared/phonetun.js, PhoneTun.kt, native/relaywg from Relay):
-      PHONETUN: 'phonetun', // computer->phone {on: true, key: its WireGuard public key} | {on: false}
-      PHONETUN_STATE: 'phonetun.state', // phone->computer {can, state: 'off'|'starting'|'on'|'error', why, port, key, addrs: [IPv4], vpn, address, dns, mtu}
+      PHONETUN: 'phonetun', // computer->phone {on: true, key: its WireGuard public key} | {on: false} | {ask: true} (say your state again)
+      PHONETUN_STATE: 'phonetun.state', // phone->computer {can, state: 'off'|'starting'|'on'|'error', why, port, key, for (the key it answers), addrs: [IPv4], vpn, address, dns, mtu}
       TETHER_SET: 'tether.set', // phone->computer {on}: switched off on the phone (its notification's Stop, or the VPN permission refused)
       // Signing TwinDesk for iPhone with the person's own Apple ID (shared/iossign.js, ios-signer/,
       // Signer.swift): the iPhone keeps the signing state, the computer's helper does the work.

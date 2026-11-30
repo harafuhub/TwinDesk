@@ -58,6 +58,9 @@ class PhoneNet(core: Core) : Feature(core) {
 
     override fun onMessage(t: String, m: JSONObject): Boolean {
         if (t != Proto.T.PHONENET) return false
+        // {ask: true}: the computer selected this phone again (Multi-device) and wants its state;
+        // nothing else changes (a phone on Connect with Android using this one keeps it).
+        if (m.optBoolean("ask") && !m.has("on")) { if (!forPeer) { lastSent = ""; tell() }; return true }
         if (forPeer) { forPeer = false; stop(); lastSent = "" }
         ask(m)
         return true

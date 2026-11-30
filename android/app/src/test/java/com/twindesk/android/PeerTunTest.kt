@@ -3,6 +3,8 @@
 package com.twindesk.android
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -41,5 +43,16 @@ class PeerTunTest {
         assertEquals(1420, c.mtu)
         assertNull(PeerTunConfig.address("10.13.37.3"))
         assertNull(PeerTunConfig.address("fd13:37::3/128"))
+    }
+
+    @Test
+    fun notAnswering() {
+        val up = 1_000_000L
+        assertFalse(PeerTunConfig.stale(0, up + 19_000, up)) // waiting for the first handshake
+        assertTrue(PeerTunConfig.stale(0, up + 21_000, up)) // none in 20 s
+        assertFalse(PeerTunConfig.stale(0, up + 60_000, 0)) // the VPN isn't up yet
+        val now = 2_000_000_000_000L
+        assertFalse(PeerTunConfig.stale(now / 1000 - 170, now, up))
+        assertTrue(PeerTunConfig.stale(now / 1000 - 190, now, up)) // none for 3 minutes
     }
 }

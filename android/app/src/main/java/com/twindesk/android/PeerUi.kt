@@ -202,6 +202,7 @@ fun PeerPage(core: Core, v: Int, tab: String) {
                             (if (vpn) tr("All apps · through {name} and its VPN", "name" to name) else tr("All apps · through {name}", "name" to name)) + " · " + traffic
                         } else if (vpn) tr("On · through {name} and its VPN", "name" to name) else tr("On · through {name}", "name" to name)
                         "ask" -> if (tunMode) tr("Allow Android’s VPN request (all apps go through {name})", "name" to name) else tr("Allow Android’s VPN request (it only sets the proxy)")
+                        "lost" -> tr("{name} isn’t answering the tunnel (same Wi-Fi or its hotspot?). Apps wait until it does.", "name" to name)
                         "starting" -> tr("Starting…")
                         "error" -> tr("Didn’t work: {why}", "why" to (if (tunMode) tn.why else n.why).ifEmpty { tr("unknown") })
                         else -> if (tunMode) tr("Every app’s connections go through {name} (IPv6 is blocked)", "name" to name)

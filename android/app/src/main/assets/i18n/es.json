@@ -1440,5 +1440,8 @@
   "{name} is using this phone’s internet (all apps).": "{name} está usando el internet de este teléfono (todas las apps).",
   "{name} is using this phone’s internet.": "{name} está usando el internet de este teléfono.",
   "{name}’s internet": "Internet de {name}",
-  "↓ {down} · ↑ {up}": "↓ {down} · ↑ {up}"
+  "↓ {down} · ↑ {up}": "↓ {down} · ↑ {up}",
+  "The VPN stopped": "The VPN stopped",
+  "This build’s tunnel library is too old": "This build’s tunnel library is too old",
+  "{name} isn’t answering the tunnel (same Wi-Fi or its hotspot?). Apps wait until it does.": "{name} isn’t answering the tunnel (same Wi-Fi or its hotspot?). Apps wait until it does."
 }

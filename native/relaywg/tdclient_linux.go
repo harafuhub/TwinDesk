@@ -14,8 +14,10 @@ package relaywg
 import (
 	"errors"
 	"fmt"
+	"runtime"
 	"sync"
-	"syscall"
+
+	"golang.org/x/sys/unix"
 
 	"golang.zx2c4.com/wireguard/conn"
 	"golang.zx2c4.com/wireguard/device"
@@ -28,7 +30,12 @@ var (
 )
 
 // StartClient runs a WireGuard client on a VpnService TUN. fd is a detached descriptor: it
-// belongs to this library from here on, on success and on failure (it is closed either way).
+// belongs to this library from here on, on success and on failure, with exactly one closer:
+//   - before the TUN takes it (bad arguments, not a descriptor that can be non-blocking): closed here;
+//   - once tun.CreateUnmonitoredTUNFromFD wrapped it in an os.File (it does after SetNonblock, which
+//     is done here first, so it can no longer fail before that): that file is its only closer, on a
+//     later error too (wireguard-go keeps it unreachable: its finalizer closes it, hurried by a GC),
+//     never a raw close here that could hit a reused descriptor; after success, dev.Close().
 func StartClient(fd int, ipcConfig string) error {
 	clientMu.Lock()
 	defer clientMu.Unlock()
@@ -37,12 +44,16 @@ func StartClient(fd int, ipcConfig string) error {
 		return errors.New("relaywg: no TUN descriptor")
 	}
 	if ipcConfig == "" {
-		syscall.Close(fd)
+		unix.Close(fd)
 		return errors.New("relaywg: empty configuration")
+	}
+	if err := unix.SetNonblock(fd, true); err != nil {
+		unix.Close(fd)
+		return fmt.Errorf("relaywg: not a TUN descriptor: %w", err)
 	}
 	t, _, err := tun.CreateUnmonitoredTUNFromFD(fd)
 	if err != nil {
-		syscall.Close(fd)
+		runtime.GC() // the os.File it made owns fd now: let its finalizer close it soon
 		return fmt.Errorf("relaywg: the TUN didn't open: %w", err)
 	}
 	dev := device.NewDevice(t, conn.NewDefaultBind(), device.NewLogger(device.LogLevelError, "relaywg-client: "))

@@ -1440,5 +1440,8 @@
   "{name} is using this phone’s internet (all apps).": "{name} 正在使用本手机的网络（所有应用）。",
   "{name} is using this phone’s internet.": "{name} 正在使用本手机的网络。",
   "{name}’s internet": "{name} 的网络",
-  "↓ {down} · ↑ {up}": "↓ {down} · ↑ {up}"
+  "↓ {down} · ↑ {up}": "↓ {down} · ↑ {up}",
+  "The VPN stopped": "The VPN stopped",
+  "This build’s tunnel library is too old": "This build’s tunnel library is too old",
+  "{name} isn’t answering the tunnel (same Wi-Fi or its hotspot?). Apps wait until it does.": "{name} isn’t answering the tunnel (same Wi-Fi or its hotspot?). Apps wait until it does."
 }

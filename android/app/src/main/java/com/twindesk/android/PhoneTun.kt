@@ -61,6 +61,9 @@ class PhoneTun(core: Core) : Feature(core) {
 
     override fun onMessage(t: String, m: JSONObject): Boolean {
         if (t != Proto.T.PHONETUN) return false
+        // {ask: true}: the computer selected this phone again (Multi-device) and wants its state, which
+        // it said to nobody; nothing else changes.
+        if (m.optBoolean("ask") && !m.has("on")) { synchronized(lock) { lastSent.remove(PC) }; tell(PC); return true }
         ask(PC, m)
         return true
     }
@@ -174,7 +177,7 @@ class PhoneTun(core: Core) : Feature(core) {
             val st = stateFor(who)
             val on = st == "on"
             msg(Proto.T.PHONETUN_STATE, "can" to RelayWg.available, "state" to st, "why" to (errs[who] ?: ""),
-                "port" to (if (on) port else 0), "key" to (if (on) myKey else ""), "addrs" to JSONArray(addrs()), "vpn" to vpnUp(),
+                "port" to (if (on) port else 0), "key" to (if (on) myKey else ""), "for" to (want[who] ?: ""), "addrs" to JSONArray(addrs()), "vpn" to vpnUp(),
                 "address" to PhoneTunConfig.address(who), "dns" to PhoneTunConfig.SERVER_ADDRESS, "mtu" to PhoneTunConfig.MTU)
                 .takeIf { m -> m.toString().let { s -> if (lastSent[who] == s) false else { lastSent[who] = s; true } } }
         } ?: return
@@ -274,9 +277,21 @@ class RelayWg private constructor(c: Class<*>) {
     fun addPeer(hexKey: String, allowed: String): String? = call(addM, hexKey, allowed)
     fun removePeer(hexKey: String) { call(removeM, hexKey) }
 
-    // The client (native/relaywg/tdclient_linux.go, PeerTun.kt) on a VpnService's detached TUN
-    // descriptor, which the library owns from then on. Null when it started, else why not.
-    fun startClient(fd: Int, ipc: String): String? = call(clientM, fd.toLong(), ipc)
+    // The client (native/relaywg/tdclient_linux.go, PeerTun.kt) is in this library: checked before
+    // a TUN is established for it.
+    val canClient: Boolean get() = clientM != null && clientStopM != null
+
+    // The client on a VpnService's TUN. Its descriptor is detached and handed over: once the call
+    // reached the library (it returned, or threw from inside: InvocationTargetException) the
+    // library closes it, on success and on failure; when the call never got there (reflection
+    // refused it), it's closed here. Exactly one closer either way. Null when it started, else why not.
+    fun startClient(pfd: android.os.ParcelFileDescriptor, ipc: String): String? {
+        val m = clientM ?: run { runCatching { pfd.close() }; return "This build’s tunnel library is too old" }
+        val fd = pfd.detachFd()
+        return try { m.invoke(null, fd.toLong(), ipc); null }
+        catch (e: java.lang.reflect.InvocationTargetException) { e.cause?.message ?: "The tunnel didn’t start" }
+        catch (e: Throwable) { runCatching { android.os.ParcelFileDescriptor.adoptFd(fd).close() }; e.message ?: "The tunnel didn’t start" }
+    }
     fun stopClient() { call(clientStopM) }
     // rx, tx, last handshake (seconds) of the client's peer.
     fun clientStats(): LongArray = PhoneTunConfig.parseStats(runCatching { clientStatsM?.invoke(null) as? String }.getOrNull())

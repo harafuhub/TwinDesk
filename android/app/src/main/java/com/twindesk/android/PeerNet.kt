@@ -55,6 +55,9 @@ class PeerNet(private val core: Core, private val peer: Peer) {
     @Volatile private var error = ""
     @Volatile private var token = ""
     @Volatile private var server: ServerSocket? = null
+    // This run: stop() (the switch, revoke, destroy) moves it on; the VPN service's late news for an
+    // earlier run is ignored instead of showing on.
+    @Volatile var gen = 0; private set
     private val open: MutableSet<Socket> = Collections.synchronizedSet(HashSet())
 
     val port get() = server?.localPort ?: 0
@@ -68,6 +71,8 @@ class PeerNet(private val core: Core, private val peer: Peer) {
     }
     val why: String get() = error.ifEmpty { if (theirs.state == "error") theirs.why else "" }
 
+    fun current(g: Int) = on && g == gen
+
     // The switch.
     fun set(v: Boolean) {
         if (!v) return userStop()
@@ -76,11 +81,12 @@ class PeerNet(private val core: Core, private val peer: Peer) {
         theirs = Theirs()
         try { listen() } catch (e: Exception) { error = e.message ?: tr("Couldn’t start the proxy"); core.changed(); return }
         token = Proto.randomHex(32)
+        gen++
         on = true
         peer.send(msg(Proto.T.PHONENET, "on" to true, "token" to token))
         Log.i("TwinDesk", "peernet: asked ${peer.peerName} to share its internet (proxy 127.0.0.1:$port)")
         val ctx = core.ctx
-        if (VpnService.prepare(ctx) == null) launch()
+        if (VpnService.prepare(ctx) == null) launch(ctx)
         else {
             asking = true
             runCatching { ctx.startActivity(Intent(ctx, PeerNetActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
@@ -89,11 +95,12 @@ class PeerNet(private val core: Core, private val peer: Peer) {
         core.changed()
     }
 
-    // The VPN permission is there: the VPN, with the proxy in it.
-    fun launch() {
+    // The VPN permission is there: the VPN, with the proxy in it, a foreground service started from
+    // the front (the switch, or the consent's activity).
+    fun launch(from: Context = core.ctx) {
         asking = false
         if (!on) return
-        runCatching { core.ctx.startService(Intent(core.ctx, PeerNetVpn::class.java)) }
+        runCatching { from.startForegroundService(Intent(from, PeerNetVpn::class.java).putExtra(PeerNetVpn.GEN, gen)) }
             .onFailure { userStop(it.message ?: tr("Couldn’t start the VPN")) }
         core.changed()
     }
@@ -124,19 +131,21 @@ class PeerNet(private val core: Core, private val peer: Peer) {
         core.changed()
     }
 
-    // From PeerNetVpn: up, or down (why).
-    fun vpnState(up: Boolean, why: String = "") {
+    // From PeerNetVpn, for run g: up, or down (why). A run that isn't current any more says nothing.
+    fun vpnState(g: Int, up: Boolean, why: String = "") {
+        if (!current(g)) return
         if (up) { vpnUp = true; notifyOn(); core.changed(); return }
-        if (on) userStop(why)
+        userStop(why)
     }
 
     private fun stop() {
         on = false
+        gen++
         asking = false
         vpnUp = false
         token = ""
         theirs = Theirs()
-        PeerNetVpn.stop(core.ctx)
+        PeerNetVpn.shutdown()
         Notify.nm(core.ctx).cancel(Notify.ID_PEERNET)
         runCatching { server?.close() }
         server = null
@@ -144,18 +153,20 @@ class PeerNet(private val core: Core, private val peer: Peer) {
     }
 
     private fun notifyOn() {
-        val ctx = core.ctx
+        runCatching { Notify.nm(core.ctx).notify(Notify.ID_PEERNET, notification(core.ctx, false)) }
+    }
+
+    // The VPN's foreground notification: connecting, then using.
+    fun notification(ctx: Context, connecting: Boolean): Notification {
         val name = peer.peerName.ifEmpty { tr("the other phone") }
-        runCatching {
-            Notify.nm(ctx).notify(Notify.ID_PEERNET, Notification.Builder(ctx, Notify.CH_LINK)
+        return Notification.Builder(ctx, Notify.CH_LINK)
                 .setSmallIcon(R.drawable.ic_stat)
-                .setContentTitle(tr("Using {name}’s internet", "name" to name))
+                .setContentTitle(if (connecting) tr("Connecting to {name}…", "name" to name) else tr("Using {name}’s internet", "name" to name))
                 .setContentText(tr("Apps that follow Android’s proxy connect through {name}.", "name" to name))
                 .setContentIntent(Notify.openApp(ctx))
                 .setOngoing(true)
                 .addAction(Notification.Action.Builder(null, tr("Stop"), Notify.action(ctx, ActionReceiver.PEERNET_STOP, 24)).build())
-                .build())
-        }
+                .build()
     }
 
     // ---- the proxy here ----
@@ -392,7 +403,7 @@ class PeerNetActivity : Activity() {
         val net = Core.get(this).peer.net
         if (!net.on) { finish(); return }
         val ask = VpnService.prepare(this)
-        if (ask == null) { net.launch(); finish(); return }
+        if (ask == null) { net.launch(this); finish(); return }
         @Suppress("DEPRECATION")
         runCatching { startActivityForResult(ask, 1) }.onFailure {
             net.userStop(tr("Android didn’t let TwinDesk ask for the VPN permission"))
@@ -405,24 +416,28 @@ class PeerNetActivity : Activity() {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
         val net = Core.get(this).peer.net
-        if (resultCode == RESULT_OK) net.launch()
+        if (resultCode == RESULT_OK) net.launch(this)
         else net.userStop(tr("The VPN permission wasn’t given"))
         finish()
     }
 }
 
 // The VPN: no routes, nothing goes through it; it only carries the proxy (127.0.0.1:<port>, PeerNet)
-// to the apps. A private address of its own, since Android wants one.
+// to the apps. A private address of its own, since Android wants one. A foreground service from its
+// start (VpnForeground), for one run of PeerNet (gen).
 class PeerNetVpn : VpnService() {
     @Volatile private var tun: ParcelFileDescriptor? = null
+    @Volatile private var gen = -1
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == STOP) { close(); stopSelf(); return START_NOT_STICKY }
         val net = Core.get(this).peer.net
+        VpnForeground.start(this, Notify.ID_PEERNET, net.notification(this, true)) // first: Android wants it within seconds
+        val g = intent?.getIntExtra(GEN, -1) ?: -1
         val port = net.port
-        if (!net.on || port <= 0) { close(); stopSelf(); return START_NOT_STICKY }
+        if (!net.current(g) || port <= 0) { VpnForeground.stop(this); stopSelf(startId); return START_NOT_STICKY } // switched off meanwhile
         close()
         running = this
+        gen = g
         try {
             val name = Core.get(this).peer.peerName.ifEmpty { tr("the other phone") }
             val b = Builder()
@@ -436,13 +451,12 @@ class PeerNetVpn : VpnService() {
             // don't use the proxy look names up as before.
             dnsOfDefault().forEach { runCatching { b.addDnsServer(it) } }
             tun = b.establish() ?: throw Exception(tr("Android didn’t start the VPN (the permission was taken back?)"))
-            net.vpnState(true)
+            if (!net.current(g)) { end(); return START_NOT_STICKY } // ended while establishing
+            net.vpnState(g, true)
         } catch (e: Exception) {
             Log.w("TwinDesk", "peernet vpn: $e")
-            close()
-            running = null
-            net.vpnState(false, e.message ?: "couldn’t start the VPN")
-            stopSelf()
+            net.vpnState(g, false, e.message ?: "couldn’t start the VPN")
+            end()
         }
         return START_NOT_STICKY
     }
@@ -453,33 +467,41 @@ class PeerNetVpn : VpnService() {
         cm.getLinkProperties(cm.activeNetwork)?.dnsServers ?: emptyList()
     }.getOrDefault(emptyList())
 
-    private fun close() {
+    fun close() {
         runCatching { tun?.close() }
         tun = null
     }
 
-    override fun onRevoke() { // another VPN started, or it was switched off in Android's settings
-        val had = tun != null
-        close()
-        running = null
-        if (had) Core.get(this).peer.net.vpnState(false, tr("Another VPN took over, or the VPN was switched off in Android’s settings"))
-        stopSelf()
+    override fun onRevoke() { // another VPN started, or it was switched off in Android's settings: even while starting
+        Core.get(this).peer.net.vpnState(gen, false, tr("Another VPN took over, or the VPN was switched off in Android’s settings"))
+        end()
     }
 
     override fun onDestroy() {
+        if (running === this) Core.get(this).peer.net.vpnState(gen, false, tr("The VPN stopped")) // Android ended it, not our Stop
         close()
         if (running === this) running = null
         super.onDestroy()
     }
 
+    private fun end() {
+        close()
+        if (running === this) running = null
+        VpnForeground.stop(this)
+        stopSelf()
+    }
+
     companion object {
-        const val STOP = "com.twindesk.android.PEERNET_VPN_STOP"
+        const val GEN = "gen"
         const val ADDR = "10.111.222.1"
         @Volatile var running: PeerNetVpn? = null
+        private val main = android.os.Handler(android.os.Looper.getMainLooper())
 
-        fun stop(ctx: Context) {
-            if (running == null) return
-            runCatching { ctx.startService(Intent(ctx, PeerNetVpn::class.java).setAction(STOP)) }
+        // Off (PeerNet.stop): the VPN and the service.
+        fun shutdown() {
+            val s = running ?: return
+            running = null
+            main.post { s.close(); VpnForeground.stop(s); s.stopSelf() }
         }
     }
 }
