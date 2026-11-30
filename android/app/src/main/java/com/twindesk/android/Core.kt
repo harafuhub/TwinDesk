@@ -84,6 +84,7 @@ class Core private constructor(val ctx: Context) : Link.Events {
     val share = FolderShare(this) // shared folders with the computer, both ways
     val tether = Tether(this) // Internet over USB: the computer's internet through the cable (only when it offers it)
     val phoneNet = PhoneNet(this) // this phone's internet for the computer (only when it asks, #361)
+    val phoneTun = PhoneTun(this) // … and for every app there: a WireGuard tunnel to this phone (only when it asks)
     val sound = PhoneSound(this) // this phone's sound there without wireless debugging
     val mirror = PhoneMirror(this) // this phone's screen there without wireless debugging
     val shots = Screenshots(this) // screenshots both ways, onto the other clipboard
@@ -104,7 +105,7 @@ class Core private constructor(val ctx: Context) : Link.Events {
     // shown and its features hear nothing from the computer.
     val modulesAtStart: Set<String> = Modules.off(store)
     fun moduleOn(id: String) = id in Modules.FIXED || id !in modulesAtStart
-    private val features: List<Feature> = listOf(net, sync, clip, notifs, files, fclip, info, apps, wake, adb, pointer, input, drive, screen, macSound, shortcuts, kvm, remote, hub, share, sound, mirror, shots, nowPlaying, rezume, dev, mesh, pcMedia, deck, tether, phoneNet, drop, unlock, debugLog)
+    private val features: List<Feature> = listOf(net, sync, clip, notifs, files, fclip, info, apps, wake, adb, pointer, input, drive, screen, macSound, shortcuts, kvm, remote, hub, share, sound, mirror, shots, nowPlaying, rezume, dev, mesh, pcMedia, deck, tether, phoneNet, phoneTun, drop, unlock, debugLog)
         .filter { f ->
             when (f) {
                 clip, fclip -> moduleOn("clipboard")

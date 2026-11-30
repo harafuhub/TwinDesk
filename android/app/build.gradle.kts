@@ -66,6 +66,13 @@ android {
     lint {
         checkReleaseBuilds = false
     }
+    packaging {
+        jniLibs {
+            // com.wireguard.android:tunnel is here for its key pair only (PhoneTun.kt, pure Java); its own
+            // wireguard-go (a client VpnService backend) never runs, so its libraries stay out (as in Relay).
+            excludes += listOf("**/libwg-go.so", "**/libwg-quick.so", "**/libwg.so")
+        }
+    }
     buildFeatures {
         compose = true
         buildConfig = true
@@ -89,5 +96,10 @@ dependencies {
     // Scan QR code (pairing): Google's scanner, no camera permission. Not in the F-Droid build (proprietary).
     "standardImplementation"("com.google.android.gms:play-services-code-scanner:16.1.0")
     "fullImplementation"("com.google.android.gms:play-services-code-scanner:16.1.0")
+    // Phone's internet › All apps (PhoneTun.kt): WireGuard's key pair, and the endpoint itself, native/relaywg
+    // built by gomobile into libs/relaywg.aar (native/relaywg/build-aar.ps1; not in git). Without it the
+    // app still builds and says the tunnel can't (phonetun.state {can: false}).
+    implementation("com.wireguard.android:tunnel:1.0.20260102")
+    implementation(fileTree("libs") { include("*.aar") })
     testImplementation("junit:junit:4.13.2")
 }
