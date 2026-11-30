@@ -154,12 +154,25 @@ async function main() {
   else console.log('note: no windows-helper/bin/twindesk-pad.exe — no Real gamepad there (build the helper with Visual Studio’s C++ tools)');
   // Phone's internet › All apps (shared/phonetun.js): Relay's WireGuard client and WinTun beside it
   // (native/relaywg/build-client.ps1), for each architecture packed. Not in the Store's MSIX.
+  // All four or none: twindesk-tunhost.exe starts the client only when both files have the SHA-256
+  // in hashes.json (build-tunhost.ps1), checked again here so a stale hashes.json fails the build.
+  const relayBin = path.join(ROOT, 'native', 'relaywg', 'bin');
   for (const a of STORE ? [] : ARCHS) {
-    for (const f of ['relaywg-client.exe', 'wintun.dll']) {
-      const from = path.join(ROOT, 'native', 'relaywg', 'bin', `windows-${a}`, f);
-      if (fs.existsSync(from)) copy(from, path.join(STAGE, 'native', 'relaywg', 'bin', `windows-${a}`, f));
-      else console.log(`note: no native/relaywg/bin/windows-${a}/${f} — no All apps tunnel there (native/relaywg/build-client.ps1)`);
+    const dir = path.join(relayBin, `windows-${a}`);
+    const files = ['relaywg-client.exe', 'wintun.dll', 'hashes.json'];
+    const host = path.join(relayBin, 'twindesk-tunhost.exe');
+    const missing = [...files.map((f) => path.join(dir, f)), host].filter((f) => !fs.existsSync(f));
+    if (missing.length) {
+      console.log(`note: no ${missing.map((f) => path.relative(ROOT, f)).join(', ')} — no All apps tunnel for ${a} (native/relaywg/build-client.ps1)`);
+      continue;
     }
+    const want = JSON.parse(fs.readFileSync(path.join(dir, 'hashes.json'), 'utf8'));
+    for (const f of ['relaywg-client.exe', 'wintun.dll']) {
+      const got = require('crypto').createHash('sha256').update(fs.readFileSync(path.join(dir, f))).digest('hex');
+      if (got !== String(want[f] || '').toLowerCase()) throw new Error(`native/relaywg/bin/windows-${a}/${f} doesn’t match hashes.json (run native/relaywg/build-tunhost.ps1)`);
+    }
+    for (const f of files) copy(path.join(dir, f), path.join(STAGE, 'native', 'relaywg', 'bin', `windows-${a}`, f));
+    copy(host, path.join(STAGE, 'native', 'relaywg', 'bin', 'twindesk-tunhost.exe'));
   }
   // A phone: its screen, apps and input go through adb and scrcpy-server (phone-bridge.js).
   if (!fs.existsSync(path.join(WIN, 'vendor', 'scrcpy-server'))) {

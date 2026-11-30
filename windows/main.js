@@ -929,7 +929,7 @@ function loadHub() {
       .then((r) => (r.canceled ? [] : r.filePaths)),
     tether: { adb: phone && phone.bridge.adb, cableSerial: (id) => wired && wired.cableSerial(id) }, // Internet over USB (shared/tether.js)
     phoneNet: { sysProxy: require('../shared/phonenet.js').systemProxy({ winHelper: (m) => helper ? helper.request(m.cmd, m, 8000) : Promise.reject(new Error('no helper')) }), stateFile: path.join(app.getPath('userData'), 'phonenet-proxy.json') }, // the phone's internet here (shared/phonenet.js, #361)
-    phoneTun: process.platform === 'win32' ? { exe: path.join(__dirname, '..', 'native', 'relaywg', 'bin', `windows-${process.arch}`, 'relaywg-client.exe') } : null, // … for every app: Relay's WireGuard client, as administrator (shared/phonetun.js)
+    phoneTun: process.platform === 'win32' ? { dir: path.join(__dirname, '..', 'native', 'relaywg', 'bin', `windows-${process.arch}`) } : null, // … for every app: Relay's WireGuard client (+ wintun.dll, hashes.json; twindesk-tunhost.exe one up), as administrator (shared/phonetun.js)
     share: { // shared folders with the phone (shared/foldershare.js)
       mounter: require('./phonedrive').mounter, adb: phone && phone.bridge.adb, serialOf: (id) => wired && wired.serialOf(id),
       chooseFolder: () => require('electron').dialog.showOpenDialog(mainWin && !mainWin.isDestroyed() ? mainWin : undefined, { properties: ['openDirectory', 'createDirectory'] }).then((r) => (r.canceled ? '' : r.filePaths[0])),

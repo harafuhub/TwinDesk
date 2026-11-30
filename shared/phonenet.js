@@ -122,7 +122,8 @@ class PhoneNet extends EventEmitter {
     this.can = false;
     this.phone = { state: 'off', why: '', port: 0, addrs: [], vpn: false };
     this.token = '';
-    this.sent = false;
+    this.sent = false; // false, or the phone's session it was asked on
+    this.gen = 0; // the run: _stop() moves it on (what finishes later is undone)
     this.server = null;
     this.port = 0;
     this.proxied = false; // the system proxy is ours now
@@ -156,7 +157,18 @@ class PhoneNet extends EventEmitter {
     this.sent = false;
     this.phone = { state: 'off', why: '', port: 0, addrs: [], vpn: false };
     this.error = '';
+    // A phone that was already connected (another one was selected) said its state to nobody: ask
+    // again, or its card stays hidden (an older phone takes it as off, which it is for this computer).
+    if (this.hub.phone) this._send(this.hub.phone, { t: T.NET, ask: true });
     this.emit('change');
+  }
+
+  // To that phone's session (the selected phone may have changed since it was asked).
+  _send(ctx, m) {
+    const srv = this.hub.server;
+    if (ctx && ctx.deviceId && typeof srv.sendTo === 'function') return srv.sendTo(ctx.deviceId, m);
+    if (!ctx || ctx === this.hub.phone) return srv.sendToClient(m);
+    return false;
   }
 
   stopped() {
@@ -196,15 +208,21 @@ class PhoneNet extends EventEmitter {
       return;
     }
     if (ctx.transport === 'ble') return this._err('The phone is connected through Bluetooth: its internet needs the same Wi-Fi or its hotspot');
+    if (this.sent && this.sent !== ctx && !(this.sent.deviceId && this.sent.deviceId === ctx.deviceId)) this._stop('another phone');
     if (!this.sent) {
       this.token = crypto.randomBytes(32).toString('hex');
-      this.sent = true;
-      this.hub.server.sendToClient({ t: T.NET, on: true, token: this.token });
+      this.sent = ctx;
+      this._send(ctx, { t: T.NET, on: true, token: this.token });
       this.log(`asked ${ctx.name || 'the phone'} to share its internet`);
     }
     if (this.phone.state === 'on' && this.phone.port && !this.busy && (!this.server || !this.proxied)) {
       this.busy = true;
-      this._start().catch((e) => this._err(e.message)).then(() => { this.busy = false; this.emit('change'); });
+      const gen = this.gen;
+      this._start(gen).catch((e) => { if (gen === this.gen) this._err(e.message); }).then(() => {
+        this.busy = false;
+        if (gen !== this.gen) this.sync(); // stopped (and maybe asked again) meanwhile
+        this.emit('change');
+      });
     }
   }
 
@@ -215,11 +233,21 @@ class PhoneNet extends EventEmitter {
     this.emit('change');
   }
 
-  async _start() {
+  // gen: the run it belongs to; _stop() starts another, and what finishes late is undone.
+  async _start(gen = this.gen) {
     await this._listen();
+    if (gen !== this.gen) { // stopped while listening: this run's proxy goes
+      if (this.server) { this.server.close(); this.server = null; this.port = 0; }
+      return;
+    }
     if (!this.enabled || !this.hub.phone) return;
     if (this.sysProxy && !this.proxied) {
       const saved = await this.sysProxy.set(this.port);
+      if (gen !== this.gen || !this.enabled) { // switched off or to the tunnel while Windows was being set
+        await this.sysProxy.restore(saved).catch((e) => this.log(`couldn’t put back the proxy: ${e.message}`));
+        this.log('a late proxy setting undone');
+        return;
+      }
       if (this.stateFile) {
         try { fs.mkdirSync(path.dirname(this.stateFile), { recursive: true }); fs.writeFileSync(this.stateFile, JSON.stringify(saved)); } catch {}
       }
@@ -422,7 +450,8 @@ class PhoneNet extends EventEmitter {
   // ---- off ----
 
   _stop(why) {
-    if (this.sent && this.hub.phone) this.hub.server.sendToClient({ t: T.NET, on: false });
+    this.gen++;
+    if (this.sent) this._send(this.sent, { t: T.NET, on: false });
     if (this.sent || this.server || this.proxied) this.log(`stopped: ${why} (${Math.round(this.stats.down / 1e6)} MB down, ${Math.round(this.stats.up / 1e6)} MB up)`);
     this.sent = false;
     this.token = '';

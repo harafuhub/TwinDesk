@@ -269,6 +269,10 @@ function normalize(s) {
       tether: bool(hub.tether, false), // Internet over USB (shared/tether.js)
       phoneNet: bool(hub.phoneNet, false), // the phone's internet here (shared/phonenet.js, #361)
       phoneNetMode: hub.phoneNetMode === 'tunnel' ? 'tunnel' : 'proxy', // … as a proxy, or for all apps (a full tunnel: shared/phonetun.js)
+      phoneNetLan: bool(hub.phoneNetLan, false), // All apps: keep the local network outside the tunnel (-allow-lan)
+      phoneNetBlock: bool(hub.phoneNetBlock, true), // … block traffic around the tunnel (Relay's WFP leak blocking)
+      phoneNetKill: bool(hub.phoneNetKill, false), // … kill switch (-hold-on-loss)
+      phoneTunGuid: typeof hub.phoneTunGuid === 'string' && /^\{[0-9A-F-]{36}\}$/.test(hub.phoneTunGuid) ? hub.phoneTunGuid : '', // the adapter's one GUID (one Windows network)
     },
     macApps: { on: bool(mca.on, false) }, // The other computer's apps open here (pair.sync 'apps' in) // The Mac may open this PC's apps (it shows them only if it accepts)
     // Setup screen: shown once. done: everything was ready, or 'Skip for now' was pressed; after that

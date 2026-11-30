@@ -54,9 +54,10 @@ function fakePhone() {
 function makeHub(phone) {
   const server = new EventEmitter();
   const sent = [];
-  server.sendToClient = (m) => { sent.push(m); if (m.t === 'phonenet' && m.on) phone.token = m.token; };
+  const asks = []; // {ask: true}: the phone's state asked again as a session starts
+  server.sendToClient = (m) => { if (m.ask) return asks.push(m); sent.push(m); if (m.t === 'phonenet' && m.on) phone.token = m.token; };
   const hub = { settings: { phoneNet: true }, save() {}, server, phone: { name: 'Phone', address: '127.0.0.2', transport: 'ip' } };
-  return { hub, sent, say: (m) => server.emit('t:phonenet.state', m, hub.phone) };
+  return { hub, sent, asks, say: (m) => server.emit('t:phonenet.state', m, hub.phone) };
 }
 
 const site = () => new Promise((r) => {
@@ -72,9 +73,10 @@ test('through the phone: CONNECT, plain HTTP and SOCKS5; the proxy set and put b
   const sysProxy = { set: async (p) => { calls.push(['set', p]); return { was: 'direct' }; }, restore: async (s) => { calls.push(['restore', s.was]); } };
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'phonenet-'));
   const stateFile = path.join(dir, 'proxy.json');
-  const { hub, sent, say } = makeHub(phone);
+  const { hub, sent, asks, say } = makeHub(phone);
   const pn = new PhoneNet(hub, { sysProxy, stateFile, log: () => {} });
   pn.started();
+  assert.deepStrictEqual(asks, [{ t: 'phonenet', ask: true }]);
   say({ can: true, state: 'off' });
   assert.strictEqual(sent[0].t, 'phonenet');
   assert.ok(sent[0].on && /^[0-9a-f]{64}$/.test(sent[0].token));
@@ -183,4 +185,29 @@ test('the phone over Bluetooth or a phone that can’t: nothing asked', async ()
   say({ can: true, state: 'off' });
   assert.strictEqual(sent.length, 0);
   assert.strictEqual(pn.view.state, 'error');
+});
+
+test('switched off while Windows’ proxy was being set: the late setting is undone', async () => {
+  const phone = await fakePhone();
+  const calls = [];
+  let release;
+  const sysProxy = {
+    set: (p) => new Promise((r) => { calls.push(['set', p]); release = () => r({ was: 'direct' }); }),
+    restore: async (x) => { calls.push(['restore', x.was]); },
+  };
+  const { hub, say } = makeHub(phone);
+  const pn = new PhoneNet(hub, { sysProxy, log: () => {} });
+  pn.started();
+  say({ can: true, state: 'on', port: phone.port, addrs: ['127.0.0.1'] });
+  for (let i = 0; i < 50 && !release; i++) await tick();
+  assert.ok(release, 'set was called');
+  hub.settings.phoneNetMode = 'tunnel'; // to All apps meanwhile
+  pn.sync();
+  release();
+  for (let i = 0; i < 50 && calls.length < 2; i++) await tick();
+  assert.deepStrictEqual(calls.map((c) => c[0]), ['set', 'restore']);
+  assert.strictEqual(pn.proxied, false);
+  assert.strictEqual(pn.view.state, 'off');
+  pn.close();
+  phone.srv.close();
 });

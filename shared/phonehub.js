@@ -83,12 +83,13 @@ class PhoneHub extends EventEmitter {
       this.phoneNet = new (require('./phonenet.js').PhoneNet)(this, phoneNet);
       this.phoneNet.on('change', () => this.emit('change'));
     }
-    // … for every app, a full tunnel (phonetun.js, Windows): {exe} (relaywg-client.exe).
+    // … for every app, a full tunnel (phonetun.js, Windows): {dir} (relaywg-client.exe's folder).
     this.phoneTun = null;
     if (phoneTun) {
       this.phoneTun = new (require('./phonetun.js').PhoneTun)(this, phoneTun);
       this.phoneTun.on('change', () => this.emit('change'));
     }
+    this.netOff(); // TwinDesk (re)started: the phone's internet waits for a click again
     this.state = null; // hub.state: the phone's permissions (null: no phone, or one too old to know these)
     this.call = null; // {state: 'ringing'|'offhook', number, name, photo, dir, since}
     this.ended = null; // the call that just ended {..., missed, at}
@@ -155,8 +156,19 @@ class PhoneHub extends EventEmitter {
     return isPhone(c) ? c : null;
   }
 
+  // The phone's internet (proxy or tunnel) is per session: it never starts by itself when TwinDesk
+  // starts or a phone (re)connects, whatever it was last time. Routing this computer through the
+  // phone changes where it is on the internet (another country, a work network): always a click.
+  netOff() {
+    const s = this.settings;
+    if (!s || s.phoneNet !== true) return;
+    s.phoneNet = false;
+    this.save();
+  }
+
   // A phone's session started (or this was loaded while one is connected).
   started() {
+    this.netOff();
     this.emit('unasked'); // a new connection does not keep the previous Save
     this.state = null;
     this.call = null;
@@ -236,10 +248,21 @@ class PhoneHub extends EventEmitter {
         return this.tether && this.tether.act(String(r.a || ''), r);
       case 'phonenet': // The phone's internet here: {a: 'set', on} | {a: 'mode', mode: 'proxy'|'tunnel'} (All apps: phonetun.js)
         if (r.a === 'mode') {
-          this.settings.phoneNetMode = r.mode === 'tunnel' && this.phoneTun ? 'tunnel' : 'proxy';
+          // Only to a tunnel this computer can run (its files) with a phone that can.
+          const tunnel = r.mode === 'tunnel' && !!this.phoneTun && this.phoneTun.view.can;
+          this.settings.phoneNetMode = tunnel ? 'tunnel' : 'proxy';
           this.save();
-          if (this.phoneNet) { this.phoneNet.error = ''; this.phoneNet.sync(); }
-          if (this.phoneTun) { this.phoneTun.error = ''; this.phoneTun.sync(); }
+          // The one being left stops first (phonenet.js undoes a proxy that's still being set).
+          const [first, then] = tunnel ? [this.phoneNet, this.phoneTun] : [this.phoneTun, this.phoneNet];
+          for (const x of [first, then]) if (x) { x.error = ''; x.sync(); }
+          this.emit('change');
+          return;
+        }
+        if (r.a === 'opt') { // All apps' options: {key: 'lan'|'block'|'kill', on}; used the next time it starts
+          const k = { lan: 'phoneNetLan', block: 'phoneNetBlock', kill: 'phoneNetKill' }[r.key];
+          if (!k) return;
+          this.settings[k] = !!r.on;
+          this.save();
           this.emit('change');
           return;
         }

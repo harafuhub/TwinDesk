@@ -147,21 +147,33 @@ UI.tetherCard = () => {
 UI.phoneNetCard = () => {
   const { api } = UI;
   const t = (text, vars) => window.I18n ? window.I18n.t(text, vars) : text.replace(/\{(\w+)\}/g, (m, k) => vars && Object.prototype.hasOwnProperty.call(vars, k) ? String(vars[k]) : m);
-  const STATES = { on: ['good', t('Connected')], starting: ['muted', t('Starting…')], error: ['bad', t('Problem')], off: ['muted', t('Off')] };
+  const STATES = { on: ['good', t('Connected')], starting: ['muted', t('Starting…')], lost: ['bad', t('Phone not answering')], error: ['bad', t('Problem')], off: ['muted', t('Off')] };
   const pill = UI.el('span', { class: 'pill muted' });
   const sw = UI.switch((v) => api.hub({ do: 'phonenet', a: 'set', on: v }), { label: t('Use the phone’s internet') });
   const row = UI.row(t('Use the phone’s internet'), '', [pill, sw], { literal: true });
-  const MODES = [{ value: 'proxy', label: t('Browsers and most apps (proxy)') }, { value: 'tunnel', label: t('All apps (full tunnel, asks for administrator)') }];
+  // Short labels (they're in a dropdown); what each means is in the hint below.
+  const MODES = [{ value: 'proxy', label: t('Proxy') }, { value: 'tunnel', label: t('All apps (tunnel)') }];
   const mode = UI.select ? UI.select(MODES, (v) => api.hub({ do: 'phonenet', a: 'mode', mode: v })) : null;
   const modeRow = mode ? UI.row(t('How'), '', [mode.el], { literal: true }) : null;
-  const card = UI.card(t('Phone’s internet'), modeRow ? [row, modeRow] : [row]);
-  const mb = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.round(n / 1e6)} MB`);
+  // All apps' options (shared/phonetun.js), used the next time the tunnel starts.
+  const opt = (key, label) => {
+    const s = UI.switch((v) => api.hub({ do: 'phonenet', a: 'opt', key, on: v }), { label: t(label) });
+    const r = UI.row(t(label), '', [s], { literal: true });
+    r.sw = s;
+    return r;
+  };
+  const blockRow = opt('block', 'Block traffic around the tunnel');
+  const killRow = opt('kill', 'Kill switch');
+  const lanRow = opt('lan', 'Keep local network outside the tunnel');
+  const optRows = [blockRow, killRow, lanRow];
+  const card = UI.card(t('Phone’s internet'), modeRow ? [row, modeRow, ...optRows] : [row]);
+  const mb = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${Math.round(n / 1e6)} MB` : `${Math.round(n / 1e3)} KB`);
 
   function update(s) {
     const v = s.hub && s.hub.phoneNet;
     const tv = s.hub && s.hub.phoneTun; // null: no full tunnel on this computer (not Windows)
     const c = s.phone && s.phone.connected;
-    card.hidden = !c || !v || !v.can;
+    card.hidden = !c || !v || !(v.can || (tv && tv.phoneCan)); // the selected phone's own caps (asked again when it changes)
     if (card.hidden) return;
     const want = v.want !== undefined ? !!v.want : !!v.on;
     const tunnel = !!tv && v.mode === 'tunnel';
@@ -170,9 +182,19 @@ UI.phoneNetCard = () => {
       modeRow.hidden = !tv;
       if (tv) {
         mode.set(tunnel ? 'tunnel' : 'proxy');
-        modeRow.setHint(tunnel || !want ? (!tv.phoneCan ? t('All apps needs a newer TwinDesk on the phone.') : !tv.available ? t('This TwinDesk has no tunnel client (relaywg-client.exe).')
-          : t('All apps: every app here, TCP and UDP, also those that ignore the proxy, goes through the phone in a WireGuard tunnel. Windows asks for administrator each time it starts.')) : '');
+        modeRow.setHint(!tv.phoneCan ? t('All apps needs a newer TwinDesk on the phone.') : !tv.available ? t('This TwinDesk has no tunnel client (relaywg-client.exe).')
+          : tunnel ? t('All apps: every app here, TCP and UDP, also those that ignore the proxy, goes through the phone in a WireGuard tunnel. Windows asks for administrator each time it starts.')
+            : t('Proxy: web browsers and most apps here; apps that ignore the system proxy keep this computer’s network.'));
       }
+    }
+    for (const r of optRows) r.hidden = !tunnel;
+    if (tunnel) {
+      blockRow.sw.set(!!tv.block);
+      blockRow.setHint(t('Nothing leaves outside the tunnel while it’s on (Windows Filtering Platform).'));
+      killRow.sw.set(!!tv.kill);
+      killRow.setHint(t('When the phone stops answering, everything stays blocked until it answers again or you switch it off. Off: after 3 minutes this computer uses its own network again.'));
+      lanRow.sw.set(!!tv.lan);
+      lanRow.setHint(t('Off: private addresses (10.x, 172.16–31.x, 192.168.x) go through the phone too, e.g. to a VPN there; only the phone itself stays local. Used the next time the tunnel starts.'));
     }
     const x = tunnel ? tv : v;
     const [cls, label] = STATES[x.state] || STATES.off;
@@ -181,11 +203,13 @@ UI.phoneNetCard = () => {
     pill.hidden = !want;
     const vpn = x.vpn ? ' ' + t('The phone’s VPN is on: this computer reaches what it reaches.') : '';
     if (tunnel) {
-      row.setHint(!want ? t('Every app here goes through the phone’s mobile data, Wi-Fi or VPN, on the same Wi-Fi or its hotspot.')
-        : x.state === 'on' ? t('{down} down, {up} up through the phone', { down: mb(x.down), up: mb(x.up) }) + vpn
-          + (x.lost ? ' ' + t('The phone stopped answering.') : '') + (x.unprotected ? ' ' + t('Leak protection isn’t on: some traffic may still leave by this computer’s network.') : '')
-          : x.state === 'error' ? t(x.why || 'It stopped.') + ' ' + t('Switch it off and on to try again.')
-            : t('Starting the tunnel: allow TwinDesk’s tunnel client as administrator if Windows asks…'));
+      const at = x.phone ? ' ' + t('Phone: {address}.', { address: x.phone }) : '';
+      row.setHint(!want ? t('Every app here goes through the phone’s mobile data, Wi-Fi or VPN, on the same Wi-Fi or its hotspot. It starts only when you switch it on.')
+        : x.state === 'on' ? t('{down} down, {up} up through the phone', { down: mb(x.down), up: mb(x.up) }) + vpn + at
+          + (x.unprotected ? ' ' + t('Leak protection isn’t on: some traffic may still leave by this computer’s network.') : '')
+          : x.state === 'lost' ? t('The phone stopped answering.') + ' ' + (x.held ? t('Kill switch: this computer’s traffic is held until it answers again.') : t('Waiting for it…')) + at
+            : x.state === 'error' ? t(x.why || 'It stopped.') + ' ' + t('Switch it off and on to try again.')
+              : t('Starting the tunnel: allow TwinDesk’s tunnel client as administrator if Windows asks…'));
       return;
     }
     row.setHint(!want ? t('Web browsers and most apps here go through the phone’s mobile data, Wi-Fi or VPN, on the same Wi-Fi or its hotspot. Your proxy setting comes back when it stops.')
